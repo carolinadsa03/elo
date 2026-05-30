@@ -1,0 +1,415 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Elo — protótipo</title>
+<style>
+  :root{
+    --plum:#5B2A41; --rose:#C45D78; --blush:#F6E4EA; --blushDk:#EBC9D5;
+    --cream:#FFFFFF; --ink:#3A2A30; --mute:#8A6B75; --bg:#EFE7EA;
+  }
+  *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+  body{font-family:-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;background:#000;
+    min-height:100vh;display:flex;align-items:center;justify-content:center;color:var(--ink)}
+  .wrap{width:100%;height:100vh;display:flex;justify-content:center;align-items:center}
+  .intro{width:100%;text-align:center;margin-bottom:6px}
+  .intro h1{font-family:Georgia,serif;color:var(--plum);font-size:30px;margin-bottom:6px}
+  .intro p{color:var(--mute);font-size:14px;max-width:640px;margin:0 auto}
+  .phone{width:100%;height:100vh;max-width:430px;background:#000;border-radius:0;padding:0;flex:0 0 auto}
+  .screen{position:relative;width:100%;height:100%;background:var(--cream);border-radius:0;overflow:hidden;display:flex;flex-direction:column}
+  .notch{display:none;position:absolute;top:0;left:50%;transform:translateX(-50%);width:120px;height:22px;background:#000;border-radius:0 0 16px 16px;z-index:30}
+  .label{font-family:Georgia,serif;color:var(--plum);font-size:13px;text-align:center;margin:6px 0 0;opacity:.8}
+
+  /* views */
+  .view{display:none;flex-direction:column;height:100%}
+  .view.active{display:flex}
+  .scroll{flex:1;overflow-y:auto;padding:16px 16px 84px}
+  .scroll::-webkit-scrollbar{width:0}
+
+  /* top bars */
+  .status{height:30px;display:flex;align-items:center;justify-content:space-between;padding:0 18px;font-size:11px;color:var(--plum);font-weight:600;margin-top:4px}
+  .hdr{background:var(--plum);color:#fff;padding:16px 16px 18px;border-radius:0 0 22px 22px}
+  .hdr .small{font-size:11px;letter-spacing:2px;opacity:.8;text-transform:uppercase}
+  .hdr h2{font-family:Georgia,serif;font-size:22px;margin-top:3px;font-weight:700}
+  .hdr p{font-size:12px;opacity:.85;margin-top:4px}
+  .backrow{display:flex;align-items:center;gap:10px;background:var(--plum);color:#fff;padding:14px 14px}
+  .backrow .bk{cursor:pointer;font-size:20px;width:26px}
+  .backrow h2{font-family:Georgia,serif;font-size:18px;font-weight:700}
+
+  /* home logo */
+  .brand{display:flex;align-items:center;gap:9px}
+  .brand .dot{width:26px;height:26px;border-radius:50%;background:var(--rose);position:relative}
+  .brand .dot::after{content:"";position:absolute;inset:7px;border:2.5px solid #fff;border-radius:50%}
+  .brand b{font-family:Georgia,serif;font-size:20px;letter-spacing:1px}
+
+  /* tiles */
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:14px}
+  .tile{background:var(--blush);border:none;border-radius:18px;padding:15px 13px;text-align:left;cursor:pointer;
+    transition:transform .12s, box-shadow .12s;display:flex;flex-direction:column;gap:9px;min-height:104px}
+  .tile:active{transform:scale(.97)}
+  .tile .ic{width:38px;height:38px;border-radius:11px;background:#fff;display:flex;align-items:center;justify-content:center}
+  .tile .ic svg{width:21px;height:21px}
+  .tile h3{font-size:14px;color:var(--plum);font-family:Georgia,serif}
+  .tile span{font-size:11px;color:var(--mute);line-height:1.3}
+  .tile.span2{grid-column:1 / -1;min-height:0;flex-direction:row;align-items:center;gap:12px}
+  .tile.sos{background:var(--rose)}
+  .tile.sos h3,.tile.sos span{color:#fff}
+  .tile.sos .ic{background:rgba(255,255,255,.22)}
+  .tile.sos .ic svg{stroke:#fff;fill:none}
+
+  /* generic blocks */
+  .card{background:var(--blush);border-radius:16px;padding:14px;margin-bottom:12px}
+  .card h4{font-family:Georgia,serif;color:var(--plum);font-size:15px;margin-bottom:6px}
+  .card p{font-size:12.5px;color:var(--ink);line-height:1.45}
+  .pill{display:inline-block;background:var(--blushDk);color:var(--plum);font-size:10px;font-weight:700;
+    padding:4px 9px;border-radius:20px;text-transform:uppercase;letter-spacing:1px;margin-bottom:8px}
+  .muted{color:var(--mute);font-size:11px;line-height:1.5}
+  .listitem{display:flex;gap:11px;align-items:flex-start;background:#fff;border:1px solid var(--blush);border-radius:14px;padding:12px;margin-bottom:10px;cursor:pointer}
+  .listitem .ic{width:34px;height:34px;border-radius:10px;background:var(--blush);display:flex;align-items:center;justify-content:center;flex:0 0 auto}
+  .listitem .ic svg{width:18px;height:18px}
+  .listitem h5{font-size:13px;color:var(--plum);font-family:Georgia,serif;margin-bottom:2px}
+  .listitem p{font-size:11px;color:var(--mute);line-height:1.35}
+  .tagline{font-size:10.5px;color:var(--rose);font-weight:700;margin-top:3px}
+
+  /* bottom nav */
+  .nav{position:absolute;bottom:0;left:0;right:0;height:62px;background:#fff;border-top:1px solid var(--blush);
+    display:flex;align-items:center;justify-content:space-around;padding-bottom:4px;z-index:20}
+  .nav button{background:none;border:none;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:3px;color:var(--mute);font-size:9.5px}
+  .nav button svg{width:21px;height:21px}
+  .nav button.on{color:var(--rose)}
+
+  /* SOS screen */
+  .soswrap{flex:1;background:linear-gradient(160deg,#7a2540,#C45D78);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:22px;text-align:center;color:#fff}
+  .sosbtn{width:170px;height:170px;border-radius:50%;background:rgba(255,255,255,.14);border:3px solid rgba(255,255,255,.5);
+    display:flex;flex-direction:column;align-items:center;justify-content:center;cursor:pointer;margin:10px 0 18px;
+    animation:pulse 1.8s infinite}
+  .sosbtn b{font-size:30px;font-family:Georgia,serif;letter-spacing:2px}
+  .sosbtn span{font-size:11px;opacity:.85;margin-top:4px}
+  @keyframes pulse{0%{box-shadow:0 0 0 0 rgba(255,255,255,.35)}70%{box-shadow:0 0 0 22px rgba(255,255,255,0)}100%{box-shadow:0 0 0 0 rgba(255,255,255,0)}}
+  .sosinfo{font-size:12px;opacity:.92;line-height:1.5;max-width:230px}
+  .contactbox{background:rgba(255,255,255,.16);border-radius:14px;padding:12px;margin-top:16px;width:100%;font-size:12px}
+  .contactbox b{display:block;font-size:13px;margin-bottom:3px}
+  .editc{margin-top:10px;font-size:11px;text-decoration:underline;opacity:.9;cursor:pointer}
+
+  /* map */
+  .map{position:relative;height:230px;background:
+     linear-gradient(0deg,rgba(91,42,65,.05),rgba(91,42,65,.05)),
+     repeating-linear-gradient(0deg,#f0e6ea 0 22px,#eadfe4 22px 44px),
+     repeating-linear-gradient(90deg,#f0e6ea 0 22px,#eadfe4 22px 44px);
+     border-radius:16px;margin-bottom:14px;overflow:hidden;border:1px solid var(--blushDk)}
+  .road{position:absolute;background:#fff}
+  .pin{position:absolute;transform:translate(-50%,-100%);cursor:pointer;text-align:center}
+  .pin .drop{width:24px;height:24px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);box-shadow:0 3px 6px rgba(0,0,0,.2);margin:0 auto}
+  .pin .drop::after{content:"";position:absolute;inset:7px;background:#fff;border-radius:50%}
+  .pin small{display:block;font-size:8.5px;background:#fff;border-radius:6px;padding:1px 4px;margin-top:3px;color:var(--plum);white-space:nowrap;font-weight:700}
+  .legend{display:flex;gap:14px;font-size:10.5px;color:var(--ink);margin-bottom:12px;flex-wrap:wrap}
+  .legend i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:4px;vertical-align:middle}
+
+  .cta{display:block;width:100%;background:var(--rose);color:#fff;border:none;border-radius:14px;padding:13px;font-size:13px;font-weight:700;cursor:pointer;margin-top:6px}
+  .ghost{background:#fff;color:var(--plum);border:1.5px solid var(--blushDk)}
+  .hint{position:absolute;bottom:70px;left:50%;transform:translateX(-50%);background:var(--plum);color:#fff;font-size:10px;padding:6px 12px;border-radius:20px;opacity:.0;transition:opacity .3s;white-space:nowrap;z-index:40}
+  .hint.show{opacity:.95}
+  .privacy{display:flex;gap:8px;align-items:flex-start;background:var(--blush);border-radius:12px;padding:11px;margin-top:6px}
+  .privacy svg{width:18px;height:18px;flex:0 0 auto;margin-top:1px}
+  .privacy p{font-size:10.5px;color:var(--mute);line-height:1.45}
+
+  /* health detail sheet */
+  .sheet{position:absolute;inset:0;background:rgba(58,42,48,.45);display:none;align-items:flex-end;z-index:50}
+  .sheet.open{display:flex}
+  .sheetcard{background:#fff;width:100%;max-height:88%;overflow-y:auto;border-radius:24px 24px 0 0;padding:10px 18px 22px;animation:rise .25s ease}
+  @keyframes rise{from{transform:translateY(40px);opacity:.5}to{transform:translateY(0);opacity:1}}
+  .sheetbar{width:42px;height:5px;border-radius:5px;background:var(--blushDk);margin:4px auto 14px;cursor:pointer}
+  .sheetcard h3{font-family:Georgia,serif;color:var(--plum);font-size:19px;margin-bottom:4px}
+  .sheetcard .sub{color:var(--rose);font-weight:700;font-size:11px;text-transform:uppercase;letter-spacing:1px;margin-bottom:12px}
+  .qa{margin-bottom:12px}
+  .qa b{display:block;color:var(--plum);font-size:13px;margin-bottom:3px}
+  .qa p{font-size:12.5px;color:var(--ink);line-height:1.5}
+  .keyfact{background:var(--blush);border-radius:12px;padding:11px 13px;font-size:12.5px;color:var(--plum);margin:10px 0;line-height:1.45}
+  .keyfact b{font-weight:700}
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <!-- ============ PHONE 1: HOME ============ -->
+    <div>
+      <div class="phone"><div class="screen">
+        <div class="notch"></div>
+        <div class="view active" data-view="home">
+          <div class="status"><span>9:41</span><span>● ● ●</span></div>
+          <div class="hdr">
+            <div class="brand"><div class="dot"></div><b>Elo</b></div>
+            <p style="margin-top:8px">Olá. Estás num espaço seguro e anónimo.</p>
+          </div>
+          <div class="scroll">
+            <div class="grid">
+              <button class="tile sos" onclick="go('sos',this)">
+                <div class="ic"><svg viewBox="0 0 24 24" stroke-width="2"><path d="M12 2 3 7v6c0 5 3.5 8 9 9 5.5-1 9-4 9-9V7l-9-5z"/></svg></div>
+                <h3>Botão de segurança</h3><span>Em caso de perigo</span>
+              </button>
+              <button class="tile" onclick="go('map',this)">
+                <div class="ic">📍</div>
+                <h3>Mapa</h3><span>Kits e carrinha PrEP</span>
+              </button>
+              <button class="tile" onclick="go('health',this)">
+                <div class="ic">➕</div>
+                <h3>Saúde</h3><span>PrEP, PEP, rastreios</span>
+              </button>
+              <button class="tile" onclick="go('pod',this)">
+                <div class="ic">🎧</div>
+                <h3>Podcast</h3><span>Sem rótulos</span>
+              </button>
+              <button class="tile span2" onclick="go('map',this)">
+                <div class="ic">🚐</div>
+                <div><h3 style="margin-bottom:3px">Carrinha da PrEP esta semana</h3>
+                <span>Qui · 21h–01h · junto à Rua das Flores · ver no mapa</span></div>
+              </button>
+            </div>
+            <div class="privacy">
+              <svg viewBox="0 0 24 24" fill="none" stroke="#C45D78" stroke-width="2"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>
+              <p>A app não pede nome nem cria conta. Podes apagar tudo num toque. Nada fica gravado fora do teu telemóvel.</p>
+            </div>
+          </div>
+          <div class="nav">
+            <button class="on" onclick="go('home',this)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/></svg>Início</button>
+            <button onclick="go('map',this)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 3 4 5v16l5-2 6 2 5-2V3l-5 2-6-2z"/></svg>Mapa</button>
+            <button onclick="go('health',this)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>Saúde</button>
+            <button onclick="go('pod',this)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="11" r="4"/><path d="M5 11a7 7 0 0 1 14 0M8 19h8"/></svg>Podcast</button>
+          </div>
+        </div>
+
+        <!-- SOS -->
+        <div class="view" data-view="sos">
+          <div class="backrow"><div class="bk" onclick="go('home',this)">‹</div><h2>Segurança</h2></div>
+          <div class="soswrap">
+            <div class="sosinfo">Mantém premido 3 segundos para avisar o teu contacto de confiança com a tua localização.</div>
+            <div class="sosbtn" onclick="sosFire()"><b>SOS</b><span>manter premido</span></div>
+            <div class="contactbox">
+              <b>Contacto de confiança</b>
+              <span id="cname">Ana (escolhido por ti)</span>
+              <div class="editc" onclick="alert('No protótipo: aqui escolhes/alteras o contacto que recebe o alerta.')">alterar contacto</div>
+            </div>
+            <div class="contactbox" style="margin-top:10px">
+              <b>Check-in com tempo</b>
+              <span>Avisa antes de um encontro. Se não confirmares que estás bem, o teu contacto é avisado.</span>
+              <div class="editc" onclick="alert('No protótipo: defines a hora-limite e o local aproximado.')">iniciar check-in</div>
+            </div>
+          </div>
+          <div class="nav">
+            <button onclick="go('home',this)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/></svg>Início</button>
+            <button onclick="go('map',this)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 3 4 5v16l5-2 6 2 5-2V3l-5 2-6-2z"/></svg>Mapa</button>
+            <button onclick="go('health',this)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>Saúde</button>
+            <button onclick="go('pod',this)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="11" r="4"/><path d="M5 11a7 7 0 0 1 14 0M8 19h8"/></svg>Podcast</button>
+          </div>
+          <div class="hint" id="soshint">Alerta enviado a Ana com a tua localização ✓</div>
+        </div>
+
+        <!-- MAP -->
+        <div class="view" data-view="map">
+          <div class="backrow"><div class="bk" onclick="go('home',this)">‹</div><h2>Onde ir</h2></div>
+          <div class="scroll">
+            <div class="legend">
+              <span><i style="background:#C45D78"></i>Carrinha PrEP</span>
+              <span><i style="background:#5B2A41"></i>Kit de saúde</span>
+              <span><i style="background:#8A6B75"></i>Rastreio</span>
+            </div>
+            <div class="map">
+              <div class="road" style="top:90px;left:0;right:0;height:10px"></div>
+              <div class="road" style="top:0;bottom:0;left:120px;width:10px"></div>
+              <div class="road" style="top:160px;left:0;right:0;height:8px"></div>
+              <div class="pin" style="top:95px;left:150px" onclick="tap('Carrinha da PrEP · Qui 21h–01h')"><div class="drop" style="background:#C45D78"></div><small>Carrinha PrEP</small></div>
+              <div class="pin" style="top:70px;left:60px" onclick="tap('Kit de saúde 24h · Farmácia Central')"><div class="drop" style="background:#5B2A41"></div><small>Kit 24h</small></div>
+              <div class="pin" style="top:175px;left:210px" onclick="tap('Rastreio rápido · Centro de Saúde')"><div class="drop" style="background:#8A6B75"></div><small>Rastreio</small></div>
+            </div>
+            <div class="card">
+              <span class="pill">Carrinha PrEP</span>
+              <h4>Esta semana</h4>
+              <p><b>Quinta</b> · 21h–01h · junto à Rua das Flores<br><b>Sábado</b> · 22h–02h · Zona ribeirinha</p>
+              <p class="tagline">Aconselhamento, teste rápido e início de PrEP no local.</p>
+            </div>
+            <div class="listitem" onclick="tap('Kit de saúde — disponível 24h')">
+              <div class="ic">🩹</div><div><h5>Kit de saúde · 24h</h5><p>Preservativos, lubrificante e info. Sem ter de falar com ninguém.</p></div>
+            </div>
+            <div class="listitem" onclick="tap('Rastreio rápido e gratuito')">
+              <div class="ic">🧪</div><div><h5>Rastreio rápido · gratuito</h5><p>VIH, sífilis e hepatites. Resultado em minutos, sem julgamento.</p></div>
+            </div>
+          </div>
+          <div class="nav">
+            <button onclick="go('home',this)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/></svg>Início</button>
+            <button class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 3 4 5v16l5-2 6 2 5-2V3l-5 2-6-2z"/></svg>Mapa</button>
+            <button onclick="go('health',this)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>Saúde</button>
+            <button onclick="go('pod',this)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="11" r="4"/><path d="M5 11a7 7 0 0 1 14 0M8 19h8"/></svg>Podcast</button>
+          </div>
+          <div class="hint" id="maphint"></div>
+        </div>
+
+        <!-- HEALTH -->
+        <div class="view" data-view="health">
+          <div class="backrow"><div class="bk" onclick="go('home',this)">‹</div><h2>Saúde sem julgamento</h2></div>
+          <div class="scroll">
+            <p class="muted" style="margin-bottom:10px">Toca para saberes o que é, para que serve e como se usa.</p>
+
+            <div class="listitem" onclick="sheet('prep')">
+              <div class="ic">💊</div><div><h5>PrEP — prevenir o VIH</h5><p>Comprimido tomado antes da exposição. O que é e como aceder.</p></div>
+            </div>
+            <div class="listitem" onclick="sheet('pep')">
+              <div class="ic">⏱️</div><div><h5>PEP — depois de um risco</h5><p>Urgência nas primeiras 72 horas. Quando e onde.</p></div>
+            </div>
+            <div class="listitem" onclick="sheet('rastreio')">
+              <div class="ic">🧪</div><div><h5>Rastreio de ISTs</h5><p>VIH, sífilis, hepatites, gonorreia. Rápido e gratuito.</p></div>
+            </div>
+            <div class="listitem" onclick="sheet('preservativo')">
+              <div class="ic">🛡️</div><div><h5>Preservativo interno e externo</h5><p>Proteção que controlas. A única que trava as outras ISTs.</p></div>
+            </div>
+            <div class="listitem" onclick="sheet('vacinas')">
+              <div class="ic">💉</div><div><h5>Vacinas — hepatite B e HPV</h5><p>Gratuitas. Previnem infeções e alguns cancros.</p></div>
+            </div>
+            <div class="listitem" onclick="sheet('contracecao')">
+              <div class="ic">🌸</div><div><h5>Contraceção e gravidez</h5><p>Pílula, implante, DIU, pílula do dia seguinte.</p></div>
+            </div>
+            <div class="listitem" onclick="sheet('hormonal')">
+              <div class="ic">⚕️</div><div><h5>Saúde trans — hormonas com apoio</h5><p>Acompanhamento clínico seguro da hormonoterapia.</p></div>
+            </div>
+            <div class="listitem" onclick="sheet('consumos')">
+              <div class="ic">🍃</div><div><h5>Consumos — redução de riscos</h5><p>Sem julgamento. Como reduzir danos e onde pedir apoio.</p></div>
+            </div>
+            <div class="listitem" onclick="sheet('mental')">
+              <div class="ic">💬</div><div><h5>Bem-estar e stress</h5><p>Apoio confidencial. Lidar com a pressão e o cansaço.</p></div>
+            </div>
+
+            <div class="card" style="margin-top:4px">
+              <h4>Precisas de falar agora?</h4>
+              <p>Apoio confidencial, sem teres de te identificar.</p>
+              <button class="cta" onclick="tap('Ligação a apoio confidencial (protótipo).')">Falar com alguém</button>
+            </div>
+            <p class="muted" style="margin-top:10px">Informação de orientação, não substitui uma consulta. Em emergência, liga 112.</p>
+          </div>
+          <div class="nav">
+            <button onclick="go('home',this)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/></svg>Início</button>
+            <button onclick="go('map',this)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 3 4 5v16l5-2 6 2 5-2V3l-5 2-6-2z"/></svg>Mapa</button>
+            <button class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>Saúde</button>
+            <button onclick="go('pod',this)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="11" r="4"/><path d="M5 11a7 7 0 0 1 14 0M8 19h8"/></svg>Podcast</button>
+          </div>
+
+          <!-- detail sheet overlay -->
+          <div class="sheet" id="sheet">
+            <div class="sheetcard">
+              <div class="sheetbar" onclick="closeSheet()"></div>
+              <div id="sheetbody"></div>
+              <button class="cta ghost" style="margin-top:14px" onclick="closeSheet()">Fechar</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- PODCAST -->
+        <div class="view" data-view="pod">
+          <div class="backrow"><div class="bk" onclick="go('home',this)">‹</div><h2>Podcast</h2></div>
+          <div class="scroll">
+            <p class="muted" style="margin-bottom:12px">Conversas para desmontar preconceitos, com profissionais de saúde e psicologia.</p>
+            <div class="listitem" onclick="tap('Episódio 1 a tocar (protótipo).')">
+              <div class="ic">▶</div><div><h5>1 · As palavras importam</h5><p>Porque dizemos "trabalho sexual". 18 min</p></div>
+            </div>
+            <div class="listitem" onclick="tap('Episódio 2 a tocar (protótipo).')">
+              <div class="ic">▶</div><div><h5>2 · O corpo sob stress</h5><p>Com uma psicóloga. 24 min</p></div>
+            </div>
+            <div class="listitem" onclick="tap('Episódio 3 a tocar (protótipo).')">
+              <div class="ic">▶</div><div><h5>3 · PrEP sem mitos</h5><p>Com um médico. 21 min</p></div>
+            </div>
+            <div class="listitem" onclick="tap('Episódio 4 a tocar (protótipo).')">
+              <div class="ic">▶</div><div><h5>4 · Direitos e segurança</h5><p>O que a lei diz, em simples. 19 min</p></div>
+            </div>
+          </div>
+          <div class="nav">
+            <button onclick="go('home',this)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/></svg>Início</button>
+            <button onclick="go('map',this)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 3 4 5v16l5-2 6 2 5-2V3l-5 2-6-2z"/></svg>Mapa</button>
+            <button onclick="go('health',this)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>Saúde</button>
+            <button class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="11" r="4"/><path d="M5 11a7 7 0 0 1 14 0M8 19h8"/></svg>Podcast</button>
+          </div>
+          <div class="hint" id="podhint"></div>
+        </div>
+
+      </div></div>
+      </div>
+  </div>
+
+<script>
+  function go(v, el){
+    var screen = el.closest('.screen');
+    screen.querySelectorAll('.view').forEach(function(x){x.classList.remove('active')});
+    screen.querySelector('[data-view="'+v+'"]').classList.add('active');
+  }
+  function tap(msg){ alert(msg + "\n\n(protótipo — ecrã ilustrativo)"); }
+  function sosFire(){
+    var h=document.getElementById('soshint');
+    h.classList.add('show'); setTimeout(function(){h.classList.remove('show')},2600);
+  }
+
+  var HEALTH = {
+    prep:{t:"PrEP",s:"Prevenir o VIH antes da exposição",qa:[
+      ["O que é?","Um comprimido tomado por uma pessoa que não tem VIH, para evitar ser infetada, mesmo que se exponha ao vírus."],
+      ["Para que serve?","Previne a infeção pelo VIH. Usada corretamente, é muito eficaz (mais de 99%)."],
+      ["Como se toma?","Em comprimido, de forma regular. Há quem a tome todos os dias; o esquema é definido na consulta."],
+      ["Onde se obtém?","No SNS, é gratuita/comparticipada. É preciso fazer o teste do VIH antes de começar e análises de controlo depois."]],
+      key:"Importante: a PrEP só protege do VIH. Não protege das outras ISTs nem evita gravidez, por isso anda de mãos dadas com o preservativo."},
+    pep:{t:"PEP",s:"Depois de um risco — 72 horas",qa:[
+      ["O que é?","Tratamento de emergência tomado depois de uma possível exposição ao VIH (por exemplo, rotura do preservativo)."],
+      ["Quando?","Até 72 horas após o risco. Quanto mais cedo começar, mais eficaz. É uma urgência."],
+      ["Onde ir?","Ao serviço de urgência hospitalar. Diz que precisas de PEP para o VIH."],
+      ["Como é?","Toma-se durante cerca de 28 dias, com acompanhamento médico."]],
+      key:"Regra de ouro: 72 horas. Se passou disso, procura na mesma ajuda para avaliação e rastreio."},
+    rastreio:{t:"Rastreio de ISTs",s:"Rápido, gratuito, confidencial",qa:[
+      ["O que deteta?","VIH, sífilis, hepatites B e C, e outras infeções como gonorreia e clamídia."],
+      ["Porque importa?","Muitas ISTs não dão sintomas. Detetar cedo permite tratar cedo e não transmitir."],
+      ["Com que frequência?","De forma regular se há vários parceiros. A periodicidade é combinada na consulta."],
+      ["Onde?","Centros de saúde, centros de rastreio e a carrinha (ver no mapa). Resultado em minutos nos testes rápidos."]],
+      key:"Há uma janela de deteção: depois de um risco, o teste pode precisar de algumas semanas para ser fiável. Pergunta no rastreio."},
+    preservativo:{t:"Preservativo",s:"Interno e externo",qa:[
+      ["Porque é central?","É a única proteção que trava ao mesmo tempo o VIH, as outras ISTs e a gravidez."],
+      ["Interno e externo?","O externo coloca-se no pénis; o interno coloca-se na vagina ou no ânus e é controlado por quem o usa."],
+      ["Vantagem do interno?","Pode ser colocado antes e não depende do parceiro, dando mais controlo à pessoa."],
+      ["Dica","Usar lubrificante à base de água reduz o risco de rotura."]],
+      key:"Combinar preservativo com PrEP e rastreio é a chamada prevenção combinada — a abordagem mais segura."},
+    vacinas:{t:"Vacinas",s:"Hepatite B e HPV",qa:[
+      ["Hepatite B","Transmite-se por via sexual e sangue. Tem vacina e faz parte do plano de vacinação."],
+      ["HPV","Vírus muito comum que pode causar cancro (colo do útero, ânus, garganta). Há vacina que previne."],
+      ["Para quem?","Fala com o serviço de saúde para saber se já estás vacinada e se há recomendação para ti."],
+      ["Custo","Gratuitas no SNS dentro das recomendações."]],
+      key:"Vacinar é prevenção a longo prazo: evita infeções e alguns cancros."},
+    contracecao:{t:"Contraceção",s:"Evitar gravidez",qa:[
+      ["Que opções há?","Pílula, implante, DIU, injeção, anel, entre outros. Cada um tem vantagens diferentes."],
+      ["A mais sem preocupações?","Métodos de longa duração como o implante ou o DIU não dependem de tomar algo todos os dias."],
+      ["E a pílula do dia seguinte?","É de emergência, tomada após relação desprotegida. Quanto mais cedo, mais eficaz. Não é para uso regular."],
+      ["Onde?","Consulta de planeamento familiar no centro de saúde, gratuita."]],
+      key:"A contraceção evita a gravidez, mas não protege das ISTs. Para isso, o preservativo."},
+    hormonal:{t:"Saúde trans",s:"Hormonas com acompanhamento",qa:[
+      ["Qual o risco?","Tomar hormonas sem acompanhamento médico pode trazer complicações (por exemplo, problemas cardiovasculares ou no fígado)."],
+      ["A solução","Fazer a hormonoterapia com seguimento clínico e análises regulares, em segurança."],
+      ["Onde?","Consultas especializadas. A app ajuda a encontrar serviços que atendem sem discriminação."],
+      ["Se já tomas por fora?","Procura apoio para passar a um acompanhamento seguro, sem julgamento."]],
+      key:"O objetivo não é proibir, é tornar seguro: hormonas acompanhadas em vez de automedicação."},
+    consumos:{t:"Consumos",s:"Redução de riscos",qa:[
+      ["A abordagem","Sem julgamento. O objetivo é reduzir danos, não envergonhar."],
+      ["Dicas de redução de danos","Não misturar substâncias, não consumir sozinha, conhecer os sinais de alarme, material limpo."],
+      ["Apoio","Há equipas e serviços de apoio a quem consome, com acompanhamento confidencial."],
+      ["Ligação","O consumo é, muitas vezes, uma forma de aliviar o stress. Pedir apoio para o stress também ajuda."]],
+      key:"Pedir ajuda não obriga a parar de um dia para o outro. Começa por reduzir riscos."},
+    mental:{t:"Bem-estar e stress",s:"Apoio confidencial",qa:[
+      ["Porque importa?","A pressão constante mantém o corpo em alerta e desgasta a saúde física e mental."],
+      ["O que ajuda?","Falar com alguém de confiança, técnicas de regulação do stress e apoio psicológico."],
+      ["É confidencial?","Sim. Podes procurar apoio sem te identificares."],
+      ["Onde?","A app liga a linhas e serviços de apoio emocional."]],
+      key:"Cuidar do stress é cuidar do corpo: não é fraqueza, é saúde."}
+  };
+
+  function sheet(id){
+    var d=HEALTH[id]; if(!d) return;
+    var html='<h3>'+d.t+'</h3><div class="sub">'+d.s+'</div>';
+    d.qa.forEach(function(x){ html+='<div class="qa"><b>'+x[0]+'</b><p>'+x[1]+'</p></div>'; });
+    if(d.key) html+='<div class="keyfact">'+d.key+'</div>';
+    document.getElementById('sheetbody').innerHTML=html;
+    document.getElementById('sheet').classList.add('open');
+  }
+  function closeSheet(){ document.getElementById('sheet').classList.remove('open'); }
+</script>
+</body>
+</html>
